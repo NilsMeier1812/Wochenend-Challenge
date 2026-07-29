@@ -2,6 +2,13 @@ import { escapeHtml } from '../lib/format.js';
 
 let container = null;
 
+/**
+ * Toasts mit Undo-Aktion, die gerade offen sind.
+ * Es darf immer nur einer sichtbar sein: zwei gestapelte "Rückgängig"-Buttons
+ * sind nicht unterscheidbar, und ein Fehlgriff löscht den falschen Eintrag.
+ */
+const openActionToasts = new Set();
+
 function ensureContainer() {
   if (container && document.body.contains(container)) return container;
   container = document.createElement('div');
@@ -20,6 +27,10 @@ export function toast(message, options = {}) {
   const { variant = 'info', duration = 3000, action = null } = options;
   const root = ensureContainer();
 
+  if (action) {
+    for (const dismissOther of [...openActionToasts]) dismissOther();
+  }
+
   const element = document.createElement('div');
   element.className = `toast toast--${variant}`;
   element.innerHTML = `
@@ -31,11 +42,13 @@ export function toast(message, options = {}) {
   let timer = null;
   const dismiss = () => {
     if (timer) clearTimeout(timer);
+    openActionToasts.delete(dismiss);
     element.classList.add('toast--out');
     setTimeout(() => element.remove(), 200);
   };
 
   if (action) {
+    openActionToasts.add(dismiss);
     element.querySelector('.toast__action').addEventListener('click', () => {
       dismiss();
       action.onClick();
@@ -43,6 +56,8 @@ export function toast(message, options = {}) {
   }
 
   root.appendChild(element);
+  // Mehr als drei gleichzeitig verdecken die halbe App – ältesten rauswerfen.
+  while (root.children.length > 3) root.firstElementChild.remove();
   requestAnimationFrame(() => element.classList.add('toast--in'));
   timer = setTimeout(dismiss, duration);
 
