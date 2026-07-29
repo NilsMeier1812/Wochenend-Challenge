@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Squad Challenges</title>
+    <meta name="theme-color" content="#0e1013" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" href="/icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Squad" />
+    <link rel="stylesheet" href="/src/styles/main.css" />
+  </head>
+  <body>
+    <header class="appbar" id="appbar" hidden>
+      <div class="appbar__main">
+        <button class="appbar__event" type="button" data-event-menu>
+          <strong data-event-name>…</strong>
+          <small data-countdown></small>
+        </button>
+      </div>
+      <div class="appbar__side">
+        <span class="sync" data-sync hidden></span>
+        <a class="btn btn--icon" href="#/stats" aria-label="Statistik">📊</a>
+        <a class="btn btn--icon" href="#/participants" aria-label="Teilnehmer">👥</a>
+      </div>
+    </header>
+
+    <main id="view" class="app-main">
+      <div class="onboarding__loading">
+        <div class="spinner" aria-hidden="true"></div>
+        <p>Lade euer Wochenende …</p>
+      </div>
+    </main>
+
+    <a class="fab fab--global" href="#/new" id="fab" aria-label="Neue Challenge" hidden>+</a>
+
+    <script type="module" src="/src/app.js"></script>
+  </body>
+</html>
