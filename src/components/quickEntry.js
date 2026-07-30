@@ -9,6 +9,7 @@ import * as state from '../state.js';
 import * as entriesApi from '../api/entries.js';
 import * as challengesApi from '../api/challenges.js';
 import { describeError } from '../supabase.js';
+import { splitEvenly } from '../lib/split.js';
 
 const QUICK_STEPS = [1, 5, 10, 25];
 
@@ -25,10 +26,17 @@ export function openQuickEntry(challengeId) {
   }
 
   const metric = METRICS[challenge.metric] ?? METRICS.cumulative;
-  let selectedParticipant =
-    state.getState().meParticipantId && participants.some((p) => p.id === state.getState().meParticipantId)
-      ? state.getState().meParticipantId
-      : participants[0].id;
+  const meId = state.getState().meParticipantId;
+  const initial = meId && participants.some((p) => p.id === meId) ? meId : participants[0].id;
+
+  // Mehrere Personen können denselben Eintrag gemeinsam erzeugen.
+  const selected = new Set([initial]);
+  // 'split'  = der Wert wird unter allen aufgeteilt (typisch: Teamziel)
+  // 'each'   = jede Person bekommt den vollen Wert (typisch: Jeder-einzeln-Ziel)
+  let shareMode = challenge.metric === 'per_person' ? 'each' : 'split';
+
+  // Bei 'binary' ist ein Versuch ein Team-Ereignis: immer genau ein Entry.
+  const isTeamEvent = challenge.metric === 'binary';
 
   const wasComplete = state.progressOf(challenge).isComplete;
 
@@ -37,10 +45,22 @@ export function openQuickEntry(challengeId) {
     subtitle: metric.title,
     body: `
       <div class="quick">
-        ${participantChipsHtml(participants, selectedParticipant)}
+        ${participantChipsHtml(participants, selected)}
+        <div data-share-mode hidden>${shareModeHtml(shareMode, challenge)}</div>
         <div class="quick__input" data-input-area>${inputAreaHtml(challenge)}</div>
         <details class="quick__details">
-          <summary>Notiz &amp; Foto</summary>
+          <summary>Zeitraum, Notiz &amp; Foto</summary>
+          <div class="field-row">
+            <label class="field">
+              <span class="field__label">Von <small>optional</small></span>
+              <input class="input" type="time" data-time-from />
+            </label>
+            <label class="field">
+              <span class="field__label">Bis <small>optional</small></span>
+              <input class="input" type="time" data-time-to />
+            </label>
+          </div>
+          <p class="hint" data-time-hint>Leer lassen = jetzt.</p>
           <label class="field">
             <span class="field__label">Notiz</span>
             <input class="input" type="text" data-note placeholder="z. B. am Korb hinterm Haus" />
@@ -57,39 +77,74 @@ export function openQuickEntry(challengeId) {
     `,
     onMount(sheet, close) {
       const controller = createInputController(challenge, sheet);
+      const shareModeBox = sheet.querySelector('[data-share-mode]');
+
+      function renderShareMode() {
+        // Nur sinnvoll, wenn wirklich mehrere Personen beteiligt sind.
+        shareModeBox.hidden = isTeamEvent || selected.size < 2 || challenge.metric === 'checklist';
+        shareModeBox.innerHTML = shareModeHtml(shareMode, challenge);
+      }
+      renderShareMode();
 
       sheet.addEventListener('click', (event) => {
         const chip = event.target.closest('[data-participant]');
         if (chip) {
-          selectedParticipant = chip.dataset.participant;
+          const id = chip.dataset.participant;
+          if (isTeamEvent) {
+            // Ein Versuch gehört genau einer Person – reine Einfachauswahl.
+            selected.clear();
+            selected.add(id);
+          } else if (selected.has(id)) {
+            selected.delete(id);
+          } else {
+            selected.add(id);
+          }
           sheet.querySelectorAll('[data-participant]').forEach((el) => {
-            el.classList.toggle('is-selected', el.dataset.participant === selectedParticipant);
+            el.classList.toggle('is-selected', selected.has(el.dataset.participant));
+            el.setAttribute('aria-pressed', String(selected.has(el.dataset.participant)));
           });
+          renderShareMode();
+          haptic(8);
+          return;
+        }
+
+        const modeButton = event.target.closest('[data-share]');
+        if (modeButton) {
+          shareMode = modeButton.dataset.share;
+          renderShareMode();
           haptic(8);
         }
       });
 
       const save = once(async () => {
+        if (!selected.size) {
+          errorToast('Wähle mindestens eine Person aus.');
+          return;
+        }
+
         const payload = controller.read();
         if (payload.error) {
           errorToast(payload.error);
           return;
         }
 
-        // Binary läuft über den Challenge-Status, nicht über Entries.
-        if (challenge.metric === 'binary') {
+        const timespan = readTimespan(sheet);
+        if (timespan.error) {
+          errorToast(timespan.error);
+          return;
+        }
+
+        const people = participants.filter((p) => selected.has(p.id)).map((p) => p.id);
+
+        // 'binary' ändert zusätzlich den Status der Challenge.
+        if (challenge.metric === 'binary' && payload.status) {
           try {
             const updated = await challengesApi.updateChallenge(challenge.id, { status: payload.status });
             state.upsertChallenge(updated);
-            close();
-            if (payload.status === 'completed') celebrate();
-            toast(payload.status === 'completed' ? 'Geschafft! 🎉' : 'Als gescheitert markiert.', {
-              variant: payload.status === 'completed' ? 'success' : 'info',
-            });
           } catch (error) {
             errorToast(describeError(error));
+            return;
           }
-          return;
         }
 
         const note = sheet.querySelector('[data-note]')?.value.trim() || null;
@@ -113,20 +168,39 @@ export function openQuickEntry(challengeId) {
         const removed = [];
 
         for (const item of payload.entries) {
-          const entry = entriesApi.buildEntry({
-            challengeId: challenge.id,
-            participantId: selectedParticipant,
-            value: item.value,
-            attempts: item.attempts ?? null,
-            checklistItemId: item.checklistItemId ?? null,
-            note,
-            photoPath,
-            createdBy: state.getState().userId,
+          // Wer bekommt diesen Eintrag? Bei Team-Ereignissen und Checklisten
+          // genau eine Person, sonst alle ausgewählten.
+          const targets = isTeamEvent || item.checklistItemId ? [people[0]] : people;
+          const values =
+            shareMode === 'split' && targets.length > 1
+              ? splitEvenly(Number(item.value) || 0, targets.length)
+              : targets.map(() => Number(item.value) || 0);
+          const attemptValues =
+            item.attempts === null || item.attempts === undefined
+              ? targets.map(() => null)
+              : shareMode === 'split' && targets.length > 1
+                ? splitEvenly(Number(item.attempts) || 0, targets.length)
+                : targets.map(() => Number(item.attempts) || 0);
+
+          targets.forEach((participantId, index) => {
+            const entry = entriesApi.buildEntry({
+              challengeId: challenge.id,
+              participantId,
+              value: values[index],
+              attempts: attemptValues[index],
+              checklistItemId: item.checklistItemId ?? null,
+              note,
+              photoPath,
+              startedAt: timespan.startedAt,
+              occurredAt: timespan.occurredAt,
+              createdBy: state.getState().userId,
+            });
+            state.upsertEntry(entry); // optimistisch
+            created.push(entry);
           });
-          state.upsertEntry(entry); // optimistisch
-          await entriesApi.saveEntry(entry);
-          created.push(entry);
         }
+
+        for (const entry of created) await entriesApi.saveEntry(entry);
 
         for (const entryId of payload.removeEntryIds ?? []) {
           const existing = state.getState().entries.find((e) => e.id === entryId);
@@ -140,7 +214,8 @@ export function openQuickEntry(challengeId) {
         const nowComplete = state.progressOf(state.challengeById(challenge.id)).isComplete;
         if (nowComplete && !wasComplete) celebrate();
 
-        toast(summaryText(challenge, payload), {
+        const previousStatus = challenge.status;
+        toast(summaryText(challenge, payload, created.length), {
           variant: 'success',
           duration: 5000,
           action: {
@@ -154,6 +229,16 @@ export function openQuickEntry(challengeId) {
                 state.upsertEntry(entry);
                 await entriesApi.saveEntry(entry);
               }
+              if (challenge.metric === 'binary' && payload.status) {
+                try {
+                  const reverted = await challengesApi.updateChallenge(challenge.id, {
+                    status: previousStatus,
+                  });
+                  state.upsertChallenge(reverted);
+                } catch (error) {
+                  console.warn('Status konnte nicht zurückgesetzt werden', error);
+                }
+              }
               toast('Rückgängig gemacht.');
             },
           },
@@ -166,33 +251,76 @@ export function openQuickEntry(challengeId) {
   });
 }
 
-function summaryText(challenge, payload) {
+function summaryText(challenge, payload, entryCount) {
+  if (challenge.metric === 'binary') {
+    if (payload.status === 'completed') return 'Geschafft! 🎉';
+    return 'Fehlversuch notiert.';
+  }
   if (challenge.metric === 'checklist') {
     const added = payload.entries.length;
     const gone = payload.removeEntryIds?.length ?? 0;
     return `Checkliste aktualisiert (+${added}${gone ? `, -${gone}` : ''})`;
   }
   const total = payload.entries.reduce((acc, item) => acc + Number(item.value || 0), 0);
-  if (challenge.metric === 'duration') return `${formatDuration(total)} gespeichert`;
+  const suffix = entryCount > 1 ? ` · auf ${entryCount} Personen` : '';
+  if (challenge.metric === 'duration') return `${formatDuration(total)} gespeichert${suffix}`;
   if (challenge.metric === 'hit_rate') {
     const attempts = payload.entries.reduce((acc, item) => acc + Number(item.attempts || 0), 0);
-    return `+${formatNumber(total)} Treffer bei ${formatNumber(attempts)} Versuchen`;
+    return `+${formatNumber(total)} Treffer bei ${formatNumber(attempts)} Versuchen${suffix}`;
   }
-  return `+${formatNumber(total)} ${challenge.unit ?? ''}`.trim();
+  return `+${formatNumber(total)} ${challenge.unit ?? ''}${suffix}`.trim();
 }
 
 /* --------------------------------------------------------------------------
- * Teilnehmer-Chips
+ * Zeitraum
  * -------------------------------------------------------------------------- */
 
-function participantChipsHtml(participants, selectedId) {
+/** "10:15" + "11:00" -> ISO-Zeitstempel von heute. Über Mitternacht wird erkannt. */
+function readTimespan(sheet) {
+  const from = sheet.querySelector('[data-time-from]')?.value ?? '';
+  const to = sheet.querySelector('[data-time-to]')?.value ?? '';
+  const now = new Date();
+
+  const at = (value) => {
+    const [hours, minutes] = value.split(':').map(Number);
+    const date = new Date(now);
+    date.setHours(hours, minutes, 0, 0);
+    return date;
+  };
+
+  if (!from && !to) return { startedAt: null, occurredAt: null };
+
+  if (from && !to) {
+    const start = at(from);
+    if (start > now) start.setDate(start.getDate() - 1);
+    return { startedAt: start.toISOString(), occurredAt: now.toISOString() };
+  }
+
+  if (!from && to) {
+    const end = at(to);
+    if (end > now) end.setDate(end.getDate() - 1);
+    return { startedAt: null, occurredAt: end.toISOString() };
+  }
+
+  const start = at(from);
+  const end = at(to);
+  // Bis-Zeit vor Von-Zeit heißt: der Zeitraum lief über Mitternacht.
+  if (end < start) end.setDate(end.getDate() + 1);
+  return { startedAt: start.toISOString(), occurredAt: end.toISOString() };
+}
+
+/* --------------------------------------------------------------------------
+ * Teilnehmer-Chips und Verteilung
+ * -------------------------------------------------------------------------- */
+
+function participantChipsHtml(participants, selected) {
   return `
-    <div class="chips chips--scroll" role="group" aria-label="Wer war das?">
+    <div class="chips chips--scroll" role="group" aria-label="Wer war beteiligt?">
       ${participants
         .map(
           (participant) => `
-        <button type="button" class="chip chip--participant${participant.id === selectedId ? ' is-selected' : ''}"
-                data-participant="${participant.id}"
+        <button type="button" class="chip chip--participant${selected.has(participant.id) ? ' is-selected' : ''}"
+                data-participant="${participant.id}" aria-pressed="${selected.has(participant.id)}"
                 style="--chip-color:${escapeHtml(participant.color || '#888')}">
           ${avatarHtml(participant, { size: 24, ring: false })}
           <span>${escapeHtml(participant.display_name)}</span>
@@ -200,6 +328,25 @@ function participantChipsHtml(participants, selectedId) {
         )
         .join('')}
     </div>
+  `;
+}
+
+function shareModeHtml(mode, challenge) {
+  const unit = challenge.unit ? escapeHtml(challenge.unit) : 'Wert';
+  return `
+    <div class="segmented" role="group" aria-label="Wie wird der Wert verteilt?">
+      <button type="button" class="seg${mode === 'split' ? ' is-selected' : ''}" data-share="split">
+        Aufteilen
+      </button>
+      <button type="button" class="seg${mode === 'each' ? ' is-selected' : ''}" data-share="each">
+        Jedem voll
+      </button>
+    </div>
+    <p class="hint">${
+      mode === 'split'
+        ? `Der eingegebene ${unit}-Wert wird gleichmäßig auf die Ausgewählten verteilt.`
+        : `Jede ausgewählte Person bekommt den vollen ${unit}-Wert gutgeschrieben.`
+    }</p>
   `;
 }
 
@@ -211,7 +358,7 @@ function inputAreaHtml(challenge) {
   switch (challenge.metric) {
     case 'hit_rate':
       return `
-        <div class="tally-toggle">
+        <div class="segmented">
           <button type="button" class="seg is-selected" data-mode="counter">Zähler</button>
           <button type="button" class="seg" data-mode="tally">Tally-Modus</button>
         </div>
@@ -247,15 +394,22 @@ function inputAreaHtml(challenge) {
           <input class="input input--number" type="number" inputmode="decimal" min="0" step="0.5"
                  data-manual-minutes placeholder="0" />
         </label>
+        <p class="hint">Alternativ unten einfach „Von" und „Bis" eintragen – daraus wird die Dauer berechnet.</p>
       `;
 
     case 'binary':
       return `
         <div class="binary-buttons">
-          <button type="button" class="btn btn--accent btn--lg btn--block" data-binary="completed">Geschafft ✅</button>
-          <button type="button" class="btn btn--danger btn--lg btn--block" data-binary="failed">Gescheitert ❌</button>
+          <button type="button" class="btn btn--accent btn--lg btn--block" data-binary="completed">
+            Geschafft ✅
+          </button>
+          <button type="button" class="btn btn--danger btn--lg btn--block" data-binary="attempt">
+            Nicht geschafft – Versuch zählen ❌
+          </button>
         </div>
-        <p class="hint" data-binary-hint>Wähle einen Status und tippe auf Speichern.</p>
+        <p class="hint" data-binary-hint>
+          Jeder Fehlversuch wird mitgezählt. Am Ende steht da, im wievielten Anlauf es geklappt hat.
+        </p>
       `;
 
     case 'checklist': {
@@ -457,25 +611,31 @@ function createInputController(challenge, sheet) {
       });
     }
 
-    // Stoppuhr (duration)
+    // Stoppuhr (duration) – füllt beim Start/Stop auch die Zeitfelder.
     const display = sheet.querySelector('[data-stopwatch-display]');
     if (display) {
+      const timeValue = (date) =>
+        `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
       const render = () => {
         const seconds = stopwatch.elapsed + (stopwatch.running ? (Date.now() - stopwatch.startedAt) / 1000 : 0);
         display.textContent = formatDuration(seconds);
       };
       const toggleButton = sheet.querySelector('[data-stopwatch-toggle]');
       toggleButton?.addEventListener('click', () => {
+        const fromField = sheet.querySelector('[data-time-from]');
+        const toField = sheet.querySelector('[data-time-to]');
         if (stopwatch.running) {
           stopwatch.elapsed += (Date.now() - stopwatch.startedAt) / 1000;
           stopwatch.running = false;
           clearInterval(stopwatch.timer);
           toggleButton.textContent = 'Weiter';
+          if (toField) toField.value = timeValue(new Date());
         } else {
           stopwatch.running = true;
           stopwatch.startedAt = Date.now();
           stopwatch.timer = setInterval(render, 200);
           toggleButton.textContent = 'Stop';
+          if (fromField && !fromField.value) fromField.value = timeValue(new Date());
         }
         haptic(12);
         render();
@@ -496,7 +656,9 @@ function createInputController(challenge, sheet) {
         const hint = sheet.querySelector('[data-binary-hint]');
         if (hint) {
           hint.textContent =
-            binaryChoice === 'completed' ? 'Als geschafft speichern.' : 'Als gescheitert speichern.';
+            binaryChoice === 'completed'
+              ? 'Wird als geschafft gespeichert – der Versuch zählt mit.'
+              : 'Wird als Fehlversuch gezählt, die Challenge bleibt offen.';
         }
       });
     });
@@ -516,17 +678,30 @@ function createInputController(challenge, sheet) {
 
       case 'duration': {
         const manual = Number(sheet.querySelector('[data-manual-minutes]')?.value ?? 0) || 0;
-        const seconds =
+        let seconds =
           stopwatch.elapsed +
           (stopwatch.running ? (Date.now() - stopwatch.startedAt) / 1000 : 0) +
           manual * 60;
+
+        // Ohne Stoppuhr und ohne manuelle Eingabe zählt der Zeitraum Von–Bis.
+        if (seconds <= 0) {
+          const span = readTimespan(sheet);
+          if (!span.error && span.startedAt) {
+            seconds = (new Date(span.occurredAt) - new Date(span.startedAt)) / 1000;
+          }
+        }
         if (seconds <= 0) return { error: 'Keine Zeit erfasst.' };
         return { entries: [{ value: Math.round(seconds) }] };
       }
 
       case 'binary': {
-        if (!binaryChoice) return { error: 'Bitte Geschafft oder Gescheitert wählen.' };
-        return { entries: [], status: binaryChoice };
+        if (!binaryChoice) return { error: 'Bitte „Geschafft" oder „Nicht geschafft" wählen.' };
+        // Beide Fälle erzeugen einen Versuchs-Eintrag; nur „geschafft" setzt
+        // zusätzlich den Status der Challenge.
+        return {
+          entries: [{ value: binaryChoice === 'completed' ? 1 : 0 }],
+          status: binaryChoice === 'completed' ? 'completed' : null,
+        };
       }
 
       case 'checklist': {

@@ -12,7 +12,7 @@
  *     (upsert mit ignoreDuplicates).
  */
 
-const DB_NAME = 'squad-challenges';
+const DB_NAME = 'teamchallenge';
 const DB_VERSION = 1;
 const STORE = 'pending';
 

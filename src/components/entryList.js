@@ -1,4 +1,4 @@
-import { escapeHtml, formatDuration, formatNumber, formatRelativeTime } from '../lib/format.js';
+import { escapeHtml, formatDuration, formatNumber, formatRelativeTime, formatTime } from '../lib/format.js';
 import { avatarHtml } from './avatar.js';
 import { openSheet } from './sheet.js';
 import { toast, errorToast } from './toast.js';
@@ -6,7 +6,18 @@ import * as state from '../state.js';
 import * as entriesApi from '../api/entries.js';
 import { describeError } from '../supabase.js';
 
+/** "10:15 – 11:00" bei Zeitraum, sonst die Relativzeit ("vor 3 Min"). */
+function entryTimeText(entry) {
+  if (entry.started_at) {
+    return `${formatTime(entry.started_at)} – ${formatTime(entry.occurred_at)}`;
+  }
+  return formatRelativeTime(entry.occurred_at);
+}
+
 function entryValueText(challenge, entry) {
+  if (challenge.metric === 'binary') {
+    return Number(entry.value) > 0 ? 'Geschafft ✅' : 'Fehlversuch ❌';
+  }
   if (challenge.metric === 'duration') return formatDuration(entry.value);
   if (challenge.metric === 'checklist') {
     const item = state.checklistItemsFor(challenge.id).find((i) => i.id === entry.checklist_item_id);
@@ -38,13 +49,13 @@ export function entryListHtml(challenge) {
           <div class="entry__body">
             <span class="entry__value">${escapeHtml(entryValueText(challenge, entry))}</span>
             <span class="entry__meta">
-              ${escapeHtml(participant?.display_name ?? 'Unbekannt')} · ${escapeHtml(formatRelativeTime(entry.occurred_at))}
+              ${escapeHtml(participant?.display_name ?? 'Unbekannt')} · ${escapeHtml(entryTimeText(entry))}
             </span>
             ${entry.note ? `<span class="entry__note">${escapeHtml(entry.note)}</span>` : ''}
             ${entry.photo_path ? '<button class="entry__photo-link" type="button" data-entry-photo>📷 Foto ansehen</button>' : ''}
           </div>
           <div class="entry__actions">
-            ${challenge.metric === 'checklist' ? '' : '<button class="btn btn--icon" type="button" data-entry-edit aria-label="Bearbeiten">✎</button>'}
+            ${['checklist', 'binary'].includes(challenge.metric) ? '' : '<button class="btn btn--icon" type="button" data-entry-edit aria-label="Bearbeiten">✎</button>'}
             <button class="btn btn--icon" type="button" data-entry-delete aria-label="Löschen">🗑</button>
           </div>
         </li>`;

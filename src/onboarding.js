@@ -70,7 +70,7 @@ function renderHome(events) {
   setView(`
     <section class="onboarding__hero">
       <span class="onboarding__logo" aria-hidden="true">🏆</span>
-      <h1 class="onboarding__title">Squad Challenges</h1>
+      <h1 class="onboarding__title">Teamchallenge</h1>
       <p class="onboarding__claim">Ein Wochenende, ein Team, ein gemeinsames Ziel.</p>
     </section>
 
@@ -117,8 +117,10 @@ function renderHome(events) {
 function renderCreate() {
   setView(`
     <section class="onboarding__card card">
-      <button class="btn btn--icon onboarding__back" type="button" data-back aria-label="Zurück">←</button>
-      <h1 class="onboarding__title">Neues Event</h1>
+      <div class="onboarding__head">
+        <button class="btn btn--icon onboarding__back" type="button" data-back aria-label="Zurück">←</button>
+        <h1 class="onboarding__title">Neues Event</h1>
+      </div>
       <form data-form>
         <label class="field">
           <span class="field__label">Wie heißt euer Wochenende?</span>
@@ -185,7 +187,7 @@ function renderCodeReveal(event) {
     const text = `Mach mit bei "${event.name}"! Code: ${event.join_code} – ${location.origin}`;
     try {
       if (navigator.share) {
-        await navigator.share({ title: 'Squad Challenges', text });
+        await navigator.share({ title: 'Teamchallenge', text });
       } else {
         await navigator.clipboard.writeText(text);
         toast('In die Zwischenablage kopiert.', { variant: 'success' });
@@ -201,8 +203,10 @@ function renderCodeReveal(event) {
 function renderJoin() {
   setView(`
     <section class="onboarding__card card">
-      <button class="btn btn--icon onboarding__back" type="button" data-back aria-label="Zurück">←</button>
-      <h1 class="onboarding__title">Event beitreten</h1>
+      <div class="onboarding__head">
+        <button class="btn btn--icon onboarding__back" type="button" data-back aria-label="Zurück">←</button>
+        <h1 class="onboarding__title">Event beitreten</h1>
+      </div>
       <p>Gib den 6-stelligen Code ein, den ihr bekommen habt.</p>
       <form data-form>
         <input class="input join-code" type="text" name="code" inputmode="text" autocapitalize="characters"

@@ -127,6 +127,15 @@ function openMenu(challenge) {
       body: `
         <div class="menu-list">
           <a class="menu-item" href="#/edit/${challenge.id}">✎ Bearbeiten</a>
+          ${
+            challenge.metric === 'binary'
+              ? `<button class="menu-item" type="button" data-status="${
+                  challenge.status === 'failed' ? 'active' : 'failed'
+                }">
+                   ${challenge.status === 'failed' ? '↩ Wieder öffnen' : '🏳️ Endgültig gescheitert'}
+                 </button>`
+              : ''
+          }
           <button class="menu-item" type="button" data-archive>
             ${isArchived ? '↩ Wiederherstellen' : '📦 Archivieren'}
           </button>
@@ -134,6 +143,18 @@ function openMenu(challenge) {
         </div>
       `,
       onMount(sheet, close) {
+        sheet.querySelector('[data-status]')?.addEventListener('click', async (event) => {
+          const status = event.currentTarget.dataset.status;
+          try {
+            const updated = await challengesApi.updateChallenge(challenge.id, { status });
+            state.upsertChallenge(updated);
+            close();
+            toast(status === 'failed' ? 'Als gescheitert markiert.' : 'Wieder offen.');
+          } catch (error) {
+            errorToast(describeError(error));
+          }
+        });
+
         sheet.querySelector('[data-archive]').addEventListener('click', async () => {
           try {
             const updated = await challengesApi.updateChallenge(challenge.id, {

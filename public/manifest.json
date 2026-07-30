@@ -1,6 +1,6 @@
 {
-  "name": "Squad Challenges",
-  "short_name": "Squad",
+  "name": "Teamchallenge",
+  "short_name": "Teamchallenge",
   "description": "Kooperativer Challenge-Tracker für euer Wochenende.",
   "lang": "de",
   "start_url": "/app",

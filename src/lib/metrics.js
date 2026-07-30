@@ -82,6 +82,7 @@ export function aggregateEntries(entries = []) {
   let totalValue = 0;
   let totalAttempts = 0;
   let bestSingle = 0;
+  let failedCount = 0;
   let lastActivity = null;
   const contributors = new Set();
   const checklistDone = new Set();
@@ -91,6 +92,7 @@ export function aggregateEntries(entries = []) {
     totalValue += value;
     totalAttempts += Number(entry.attempts) || 0;
     if (value > bestSingle) bestSingle = value;
+    if (value <= 0) failedCount += 1; // bei 'binary': ein Fehlversuch
     if (entry.participant_id) contributors.add(entry.participant_id);
     if (entry.checklist_item_id) checklistDone.add(entry.checklist_item_id);
     if (!lastActivity || entry.occurred_at > lastActivity) lastActivity = entry.occurred_at;
@@ -100,6 +102,7 @@ export function aggregateEntries(entries = []) {
     total_value: totalValue,
     total_attempts: totalAttempts,
     best_single: bestSingle,
+    failed_count: failedCount,
     contributors: contributors.size,
     last_activity: lastActivity,
     checklist_done: checklistDone,
@@ -249,16 +252,31 @@ export function computeProgress(challenge, agg, participantRows = [], participan
     }
 
     case 'binary': {
+      // Jeder Entry ist ein Versuch: value 1 = geklappt, value 0 = Fehlversuch.
+      // Der Status der Challenge entscheidet über den Fortschritt, die Entries
+      // liefern die Anzahl der Anläufe bis dahin.
       const complete = challenge.status === 'completed';
       const failed = challenge.status === 'failed';
+      const attempts = agg.entry_count;
+      const fails = agg.failed_count;
+
+      let secondary = null;
+      if (complete && attempts > 0) {
+        secondary = `Geschafft im ${attempts}. Versuch${fails > 0 ? ` (${fails} × danebengegangen)` : ''}`;
+      } else if (fails > 0) {
+        secondary = `${fails} ${fails === 1 ? 'Fehlversuch' : 'Fehlversuche'} bisher`;
+      }
+
       return {
         current: complete ? 1 : 0,
         target: 1,
         percent: complete ? 100 : 0,
         label: complete ? 'Geschafft' : failed ? 'Gescheitert' : 'Noch offen',
-        secondary: null,
+        secondary,
+        attempts,
+        fails,
         isComplete: complete,
-        breakdown: [],
+        breakdown: baseBreakdown((row) => row.entry_count),
       };
     }
 

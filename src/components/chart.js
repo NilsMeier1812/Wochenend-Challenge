@@ -89,7 +89,9 @@ export function breakdownHtml(challenge, progress, participants) {
           const valueText = yLabel(challenge, row.value);
           const extra = isPerPerson
             ? `${Math.round(row.personPercent)} %`
-            : `${Math.round(row.share * 100)} % Anteil`;
+            : challenge.metric === 'binary'
+              ? `${row.value === 1 ? 'Versuch' : 'Versuche'}`
+              : `${Math.round(row.share * 100)} % Anteil`;
           return `
           <li class="breakdown__row${row.done ? ' is-done' : ''}">
             <span class="breakdown__name">

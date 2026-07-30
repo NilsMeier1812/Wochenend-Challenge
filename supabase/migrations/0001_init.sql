@@ -1,5 +1,5 @@
 -- =============================================================================
--- Squad Challenges – Initiales Schema
+-- Teamchallenge – Initiales Schema
 -- Enthält: Enums, Tabellen, Views, Helper-Funktionen, RPCs, RLS-Policies,
 --          Realtime-Publication.
 -- Idempotent geschrieben, damit ein erneutes Ausführen nicht crasht.

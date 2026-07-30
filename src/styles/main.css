@@ -1,5 +1,5 @@
 /* =============================================================================
-   Squad Challenges – Dark Mode als Default.
+   Teamchallenge – Dark Mode als Default.
    Die App wird abends, draußen und einhändig benutzt: große Touch-Targets
    (min. 48px), große Zahlen, gedämpfte Flächen, eine kräftige Akzentfarbe.
    ========================================================================== */
@@ -469,15 +469,28 @@ textarea.input {
   position: relative;
 }
 
+/* Kopfzeile aus Zurueck-Button und Titel. Frueher lag der Button absolut
+   positioniert ueber dem Titel und ueberlappte ihn bei laengeren Ueberschriften. */
+.onboarding__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
 .onboarding__back {
-  position: absolute;
-  top: 10px;
-  left: 8px;
+  flex-shrink: 0;
+}
+
+.onboarding__head .onboarding__title {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 0;
+  font-size: 1.5rem;
 }
 
 .onboarding__card .onboarding__title {
   margin-bottom: 12px;
-  padding-top: 4px;
 }
 
 .setup-list {
@@ -1381,7 +1394,7 @@ textarea.input {
   margin-bottom: 12px;
 }
 
-.tally-toggle {
+.segmented {
   display: flex;
   gap: 4px;
   padding: 4px;

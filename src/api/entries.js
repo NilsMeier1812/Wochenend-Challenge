@@ -30,6 +30,7 @@ export function buildEntry({
   checklistItemId = null,
   note = null,
   photoPath = null,
+  startedAt = null,
   occurredAt = null,
   createdBy = null,
 }) {
@@ -43,6 +44,7 @@ export function buildEntry({
     checklist_item_id: checklistItemId,
     note: note || null,
     photo_path: photoPath,
+    started_at: startedAt,
     occurred_at: occurredAt ?? now,
     created_by: createdBy,
     created_at: now,

@@ -1,4 +1,4 @@
-/* Service Worker für Squad Challenges.
+/* Service Worker für Teamchallenge.
  *
  * Regeln:
  *  - Supabase (und alles Fremd-Origin): NIEMALS cachen. Sonst sieht man
@@ -9,8 +9,8 @@
  */
 
 const VERSION = 'v1';
-const SHELL_CACHE = `squad-shell-${VERSION}`;
-const ASSET_CACHE = `squad-assets-${VERSION}`;
+const SHELL_CACHE = `teamchallenge-shell-${VERSION}`;
+const ASSET_CACHE = `teamchallenge-assets-${VERSION}`;
 
 const SHELL_URLS = ['/', '/app', '/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png'];
 

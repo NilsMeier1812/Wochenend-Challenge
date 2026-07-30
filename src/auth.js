@@ -1,7 +1,7 @@
 import { supabase } from './supabase.js';
 
-const LS_EVENT = 'sc:eventId';
-const LS_PARTICIPANT = 'sc:participantId';
+const LS_EVENT = 'tc:eventId';
+const LS_PARTICIPANT = 'tc:participantId';
 
 /**
  * Stellt sicher, dass eine (anonyme) Session existiert.

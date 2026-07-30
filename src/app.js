@@ -10,7 +10,7 @@ import { toast, errorToast } from './components/toast.js';
 import { escapeHtml, formatCountdown, toLocalInputValue, fromLocalInputValue } from './lib/format.js';
 import { once } from './lib/dom.js';
 
-const viewRoot = document.getElementById('view');
+let viewRoot = document.getElementById('view');
 const appbar = document.getElementById('appbar');
 const fab = document.getElementById('fab');
 
@@ -35,6 +35,15 @@ async function renderRoute() {
 
   disposeView?.();
   disposeView = null;
+
+  // Die Views hängen ihre Klick-Handler per Delegation an den Container. Würde
+  // hier nur innerHTML überschrieben, blieben diese Handler bestehen und
+  // reagierten weiter auf gleichnamige Selektoren der nächsten View
+  // (z. B. [data-add] auf Teilnehmer-Seite und Challenge-Detail). Ein frischer
+  // Knoten nimmt alle alten Listener mit.
+  const fresh = viewRoot.cloneNode(false);
+  viewRoot.replaceWith(fresh);
+  viewRoot = fresh;
 
   try {
     const module = await loader();
@@ -125,7 +134,7 @@ function openEventMenu() {
       sheet.querySelector('[data-share]').addEventListener('click', async () => {
         const text = `Mach mit bei "${event.name}"! Code: ${event.join_code} – ${location.origin}`;
         try {
-          if (navigator.share) await navigator.share({ title: 'Squad Challenges', text });
+          if (navigator.share) await navigator.share({ title: 'Teamchallenge', text });
           else {
             await navigator.clipboard.writeText(text);
             toast('In die Zwischenablage kopiert.', { variant: 'success' });

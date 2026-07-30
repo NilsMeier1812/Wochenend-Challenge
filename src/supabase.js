@@ -18,7 +18,7 @@ export const supabase = createClient(url ?? 'http://localhost', anonKey ?? 'publ
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: false,
-    storageKey: 'squad-challenges-auth',
+    storageKey: 'teamchallenge-auth',
   },
   realtime: {
     params: { eventsPerSecond: 20 },
