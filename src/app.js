@@ -4,6 +4,7 @@ import * as state from './state.js';
 import * as eventsApi from './api/events.js';
 import { initOfflineQueue, onQueueChange, flush } from './lib/offlineQueue.js';
 import { registerServiceWorker } from './lib/pwa.js';
+import { initAnalytics } from './lib/analytics.js';
 import { parseRoute, HOME_URL } from './lib/routes.js';
 import { openSheet } from './components/sheet.js';
 import { toast, errorToast } from './components/toast.js';
@@ -228,6 +229,7 @@ function fatal(message, { back = true } = {}) {
 
 async function start() {
   registerServiceWorker();
+  initAnalytics();
 
   if (!isConfigured) {
     location.replace(HOME_URL);

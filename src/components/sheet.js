@@ -38,6 +38,7 @@ export function openSheet({ title, subtitle = '', body = '', footer = '', onMoun
     root.classList.remove('is-open');
     document.body.classList.remove('no-scroll');
     document.removeEventListener('keydown', onKey);
+    window.removeEventListener('hashchange', close);
     setTimeout(() => root.remove(), 220);
     onClose?.();
   };
@@ -46,6 +47,10 @@ export function openSheet({ title, subtitle = '', body = '', footer = '', onMoun
     if (event.key === 'Escape') close();
   };
   document.addEventListener('keydown', onKey);
+
+  // Beim Routenwechsel – etwa durch die Zurück-Geste des Browsers – darf das
+  // Sheet nicht über der neuen Ansicht stehen bleiben.
+  window.addEventListener('hashchange', close);
 
   root.addEventListener('click', (event) => {
     if (event.target === root) close();

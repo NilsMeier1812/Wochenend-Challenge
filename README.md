@@ -7,7 +7,7 @@ Beiträge zahlen auf ein Teamziel ein ("zusammen 200 Dreier treffen").
 **Stack:** statische SPA (Vanilla JS, ES-Module, Vite) auf Vercel +
 Supabase (Postgres, Auth, Realtime, Storage). Kein eigenes Backend – der
 Browser spricht direkt mit Supabase, die Sicherheit liegt vollständig in den
-RLS-Policies.
+RLS-Policies. Nutzung wird über Vercel Web Analytics erfasst (cookiefrei).
 
 ---
 
@@ -74,6 +74,30 @@ Setup und wird von `rls_check.sql` explizit getestet.
 Variablen in Vercel getrennt für *Preview* und *Production* setzen. Sonst
 zerschießen Tests die echten Wochenend-Daten.
 
+### Web Analytics
+
+`@vercel/analytics` ist eingebunden (`src/lib/analytics.js`) und läuft, sobald
+Web Analytics im Vercel-Projekt aktiviert ist – es ist nichts weiter zu
+konfigurieren. Lokal und in `npm run dev` ist es bewusst aus, damit
+Entwicklungs-Sessions die Zahlen nicht verfälschen.
+
+Zwei Dinge waren dafür nötig:
+
+- **Hash-Routing.** Das Vercel-Skript erkennt Seitenwechsel an
+  `pushState`/`popstate`. Diese App wechselt Ansichten über den Hash, was davon
+  nichts auslöst – gezählt würden sonst nur `/` und `/app`. Ein
+  `hashchange`-Listener meldet die Unterseiten deshalb selbst.
+- **UUIDs in Routen.** `#/c/<uuid>` wird zu `#/c/:id` normalisiert, sonst
+  entstünde pro Challenge ein eigener Eintrag in der Statistik. Der konkrete
+  Pfad bleibt als `path` erhalten, gruppiert wird nach `route`.
+
+Der Service Worker lässt `/_vercel/*` bewusst unangetastet – weder Skript noch
+Beacons dürfen aus dem Cache kommen.
+
+Speed Insights ist ein separates Vercel-Produkt und *nicht* eingebaut. Falls
+gewünscht: im Dashboard aktivieren, `npm i @vercel/speed-insights` und in
+`src/lib/analytics.js` einen `injectSpeedInsights()`-Aufruf ergänzen.
+
 ---
 
 ## Aufbau
@@ -94,6 +118,7 @@ src/
 │   ├── format.js     Zahlen, Zeiten, Countdown, HTML-Escaping
 │   ├── confetti.js   Canvas-Konfetti beim Erreichen einer Challenge
 │   ├── pwa.js        Service-Worker-Registrierung
+│   ├── analytics.js  Vercel Web Analytics inkl. Hash-Routen-Tracking
 │   └── dom.js        kleine Helfer (Delegation, Haptik, Doppelklick-Schutz)
 ├── components/       progressBar · quickEntry · entryList · chart · ring ·
 │                     challengeCard · avatar · sheet · toast
@@ -213,12 +238,14 @@ falsch implementiert werden:
 - Prozentwerte werden bei 100 gekappt, Anteile summieren sich auf 1
 - `binary` zählt Fehlversuche und meldet den erfolgreichen Anlauf
 - das Aufteilen eines Werts auf mehrere Personen verliert nichts durch Rundung
+- Analytics-Routen werden normalisiert (UUIDs raus)
 
 Zusätzlich wurde der komplette Nutzerfluss in Chromium gegen ein gemocktes
 Backend durchgespielt: Event anlegen → Teilnehmer → Challenge aus Vorlage →
 Quick-Entry inkl. Tally-Modus → Undo → Eintrag auf zwei Personen aufteilen →
 Fehlversuche und Erfolg bei `binary` → Zeitraum von–bis → Dashboard →
-Statistik.
+Statistik. Dabei wird auch geprüft, dass die Hash-Navigation tatsächlich
+Pageviews an Analytics meldet.
 
 Was **nur gegen echtes Supabase** prüfbar ist und vor dem ersten Einsatz einmal
 manuell getestet werden sollte:

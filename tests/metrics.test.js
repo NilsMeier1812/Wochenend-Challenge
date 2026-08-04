@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { progressFor, cumulativeSeries, aggregateEntries } from '../src/lib/metrics.js';
 import { splitEvenly } from '../src/lib/split.js';
+import { normalizeRoute } from '../src/lib/analytics.js';
 
 const participants = [
   { id: 'p1', display_name: 'Alice', color: '#b8f227' },
@@ -305,4 +306,21 @@ test('aufgeteilter Eintrag ergibt denselben Teamfortschritt wie ein einzelner', 
 
   assert.equal(progress.current, 50);
   assert.equal(progress.breakdown.every((row) => row.value === 25), true);
+});
+
+/* --------------------------------------------------------------------------
+ * Analytics: Routen-Normalisierung
+ * -------------------------------------------------------------------------- */
+
+test('normalizeRoute ersetzt UUIDs, damit die Statistik gruppierbar bleibt', () => {
+  assert.equal(normalizeRoute('#/c/2b1f8c4a-1234-4abc-8def-0123456789ab'), '#/c/:id');
+  assert.equal(normalizeRoute('#/edit/2B1F8C4A-1234-4ABC-8DEF-0123456789AB'), '#/edit/:id');
+});
+
+test('normalizeRoute laesst Routen ohne ID unveraendert', () => {
+  assert.equal(normalizeRoute('#/'), '#/');
+  assert.equal(normalizeRoute('#/stats'), '#/stats');
+  assert.equal(normalizeRoute('#/participants'), '#/participants');
+  assert.equal(normalizeRoute(''), '');
+  assert.equal(normalizeRoute(undefined), '');
 });

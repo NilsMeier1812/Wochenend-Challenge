@@ -46,6 +46,10 @@ self.addEventListener('fetch', (event) => {
   // Fremde Origins (Supabase REST, Realtime, Storage) laufen ungefiltert durch.
   if (url.origin !== self.location.origin) return;
 
+  // Vercel Analytics liegt zwar auf derselben Origin, gehört aber nicht zur
+  // App-Shell: weder Skript noch Beacons dürfen aus dem Cache kommen.
+  if (url.pathname.startsWith('/_vercel/')) return;
+
   if (url.pathname.startsWith('/assets/')) {
     event.respondWith(cacheFirst(request, ASSET_CACHE));
     return;

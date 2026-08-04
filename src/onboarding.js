@@ -10,6 +10,7 @@ import { escapeHtml, formatDateTime } from './lib/format.js';
 import { once } from './lib/dom.js';
 import { APP_URL } from './lib/routes.js';
 import { registerServiceWorker } from './lib/pwa.js';
+import { initAnalytics } from './lib/analytics.js';
 
 const root = document.getElementById('onboarding');
 
@@ -36,6 +37,7 @@ function configError() {
 
 async function start() {
   registerServiceWorker();
+  initAnalytics();
 
   if (!isConfigured) {
     configError();
